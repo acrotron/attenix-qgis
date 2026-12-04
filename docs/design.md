@@ -75,6 +75,37 @@ The plugin uses only documented commands and files. What version 1 needs:
 | Styles | the `layer_styles` table of the study, written by the engine for every layer it knows; `attenix study styles <study.gpkg>` adds or refreshes them in an existing study | **to add** (engine; Studio writes them on save) |
 | Licence | `attenix licence show --format json` (attenix#443) | later; until then the plugin shows "free licence" |
 
+### Formats the plugin reads (agreed for version 1)
+
+**Progress** (`attenix calculate … --progress-format jsonl`): standard error carries one JSON object per line; lines that
+do not start with `{` are ordinary messages and are shown as they are.
+
+```json
+{"type":"progress","stage":"preparing|paths|receivers|grid|writing","done":1200,"total":5400,"message":"Receivers 1 200 of 5 400"}
+{"type":"warning","message":"…"}
+{"type":"run","id":"20261204-101500","folder":"E:\work\district.runs\20261204-101500","state":"completed|cancelled|failed"}
+```
+
+The `run` line comes last, once; `stage` values may grow (a reader shows an unknown stage by its `message`). The exit
+code follows the CLI's existing codes.
+
+**Check** (`attenix check-study <study.gpkg> --format json`, on standard output):
+
+```json
+{"format":"attenix-check/1","study":"E:\work\district.gpkg","errors":1,"warnings":2,
+ "problems":[{"severity":"error|warning|info","code":"…","category":"…","layer":"roads","fid":12,"attribute":"surface","message":"…"}]}
+```
+
+`layer`, `fid` and `attribute` are null when a problem is about the whole study. The exit code is 0 when there is no
+error, and the CLI's code for invalid input when there is one.
+
+**Styles:** the GeoPackage extension table `layer_styles` as QGIS reads and writes it (`f_table_catalog`,
+`f_table_schema`, `f_table_name`, `f_geometry_column`, `styleName`, `styleQML`, `styleSLD`, `useAsDefault`,
+`description`, `owner`, `ui`, `update_time`), one default style per layer, `styleName` `attenix`, with the renderer, the
+labels and the edit widgets (value maps from the schema's code lists, constraints for required values). The engine
+writes them for the study's layers (`attenix study styles`, and when a study is created) and for `results.gpkg` when a
+run writes it. A style a user saved under another name is never touched.
+
 ## Working with Studio on the same study
 
 A GeoPackage must have one writer at a time. Rules:
