@@ -1,0 +1,47 @@
+name: Tests
+
+# Headless PyQGIS tests in the official QGIS images: the LTR (Qt 5) and the current release, QGIS 4 (Qt 6).
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: QGIS ${{ matrix.qgis }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        qgis: [ltr, stable]
+    container:
+      image: qgis/qgis:${{ matrix.qgis }}
+      env:
+        QT_QPA_PLATFORM: offscreen
+        QGIS_CUSTOM_CONFIG_PATH: /tmp/qgis-profile
+    steps:
+      - uses: actions/checkout@v5
+      - name: QGIS version
+        run: python3 -c "from qgis.core import Qgis; from qgis.PyQt.QtCore import QT_VERSION_STR; print('QGIS', Qgis.version(), 'Qt', QT_VERSION_STR)"
+      - name: pytest
+        run: |
+          python3 -m pytest --version 2>/dev/null || python3 -m pip install --break-system-packages pytest \
+            || python3 -m pip install pytest
+      - name: Tests
+        run: python3 -m pytest -p no:cacheprovider -q
+      - name: Package
+        run: python3 scripts/package.py --out dist
+      - uses: actions/upload-artifact@v5
+        if: matrix.qgis == 'ltr'
+        with:
+          name: attenix-plugin-zip
+          path: dist/*.zip
+          retention-days: 14

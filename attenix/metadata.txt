@@ -1,0 +1,20 @@
+[general]
+name=Attenix
+qgisMinimumVersion=3.40
+qgisMaximumVersion=4.99
+supportsQt6=True
+description=Open, calculate and check Attenix noise studies in QGIS.
+about=Attenix for QGIS opens an Attenix study (a GeoPackage) with its layers grouped and styled, calculates it or one of its variants with the Attenix command-line tool in the background, loads the receiver results and contours of a calculation, and lists the problems of the study check. The plugin never calculates itself: it runs the attenix command-line tool that comes with Attenix Studio (https://attenix.eu/download.html), a separate program under its own licence.
+version=0.1.0
+author=Acrotron
+email=info@attenix.eu
+homepage=https://attenix.eu
+tracker=https://attenix.eu
+repository=https://github.com/acrotron/attenix-qgis
+license=GPL-2.0-or-later
+category=Plugins
+icon=icons/attenix.svg
+tags=noise,acoustics,environmental noise,END,CNOSSOS,geluid
+experimental=True
+deprecated=False
+hasProcessingProvider=no
