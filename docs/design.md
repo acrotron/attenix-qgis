@@ -120,7 +120,18 @@ A GeoPackage must have one writer at a time. Rules:
 
 - **QGIS versions:** 3.40 LTR and later, and QGIS 4 (Qt 6): import Qt only through `qgis.PyQt`, no Qt5-only enums.
 - **Pure Python, no extra packages:** QGIS ships its own Python; the plugin uses the standard library and PyQGIS.
-- **Processes:** the CLI runs through `QProcess` inside a `QgsTask`, reading the JSON lines as they come.
+- **Processes:** the CLI runs inside a `QgsTask`, reading the JSON lines as they come. Version 1 uses Python's
+  `subprocess` in the task's thread rather than `QProcess`: it starts the CLI on Windows in a process group of its own
+  without a console window (`CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW`), which `QProcess` does not offer from
+  Python, needs no event loop in the worker thread, and is the same under Qt 5 and Qt 6.
+- **Cancel:** the first Cancel sends the CLI Ctrl+Break (Windows: a short helper process attaches to the CLI's console
+  and sends `CTRL_BREAK_EVENT` to its process group, so QGIS itself is never attached to a console) or SIGINT
+  (elsewhere); the CLI handles it as Ctrl+C and keeps what was finished (run `Incomplete`). Tested on 4 December 2026
+  with `attenix calculate` 0.5.0 on a study: stopped within a second, exit code 130. After 60 s without an end a second
+  interrupt stops it at once; 15 s later the process is ended. All of it is in `attenix/process.py` (`request_stop`).
+- **Styles:** QGIS applies a layer's default style from `layer_styles` only when that table is registered in
+  `gpkg_contents` (data type `attributes`), as QGIS registers it itself (tested 4 December 2026 with QGIS 3.44); the
+  engine should register it so. A table without that registration is read by the plugin itself as a fallback.
 - **Languages:** Dutch and English, following QGIS's locale, with Qt `.ts` translations.
 - **Tests:** pytest with `qgis.testing` headless (`python-qgis-ltr.bat` locally; the `qgis/qgis` container in CI), and
   a fake `attenix` (a small script) for the process tests; end-to-end tests with the real CLI where it is installed.

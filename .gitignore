@@ -5,3 +5,4 @@ build/
 dist/
 *.zip
 .venv/
+attenix/i18n/*.qm
