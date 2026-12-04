@@ -28,7 +28,7 @@ jobs:
         QT_QPA_PLATFORM: offscreen
         QGIS_CUSTOM_CONFIG_PATH: /tmp/qgis-profile
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: QGIS version
         run: python3 -c "from qgis.core import Qgis; from qgis.PyQt.QtCore import QT_VERSION_STR; print('QGIS', Qgis.version(), 'Qt', QT_VERSION_STR)"
       - name: pytest
@@ -39,7 +39,7 @@ jobs:
         run: python3 -m pytest -p no:cacheprovider -q
       - name: Package
         run: python3 scripts/package.py --out dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: matrix.qgis == 'ltr'
         with:
           name: attenix-plugin-zip
