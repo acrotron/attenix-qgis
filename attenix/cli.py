@@ -235,7 +235,7 @@ def capabilities(cli: Cli) -> Capabilities:
 def licence_summary(cli: Optional[Cli], caps: Optional[Capabilities] = None) -> Optional[str]:
     """The licence the tool reports (``attenix licence show --format json``), or None until it reports one.
 
-    The format of that command is not settled yet (attenix#443); a ``summary`` or ``name`` field is shown when there
+    The format of that command is not settled yet (a later engine version); a ``summary`` or ``name`` field is shown when there
     is one.
     """
     if cli is None:

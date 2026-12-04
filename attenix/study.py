@@ -227,7 +227,7 @@ class Run:
 
     @property
     def licence(self) -> Optional[str]:
-        """The run's licence, when the engine records one (attenix#443; not in run.json yet)."""
+        """The run's licence, when the engine records one (a later engine version; not in run.json yet)."""
         value = self.record.get("licence") or self.record.get("license")
         if isinstance(value, dict):
             value = value.get("summary") or value.get("name")

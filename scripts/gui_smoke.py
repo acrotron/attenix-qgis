@@ -1,6 +1,6 @@
 """A short GUI smoke test on a desktop with QGIS: the plugin deployed as Attenix Studio's setup deploys it.
 
-    python scripts/gui_smoke.py --qgis "E:\\Programs\\QGIS-LTR\\bin\\qgis-ltr-bin.exe" --scratch E:\\attenix\\temp\\qgis-smoke
+    python scripts/gui_smoke.py --qgis "C:\\Program Files\\QGIS 3.44.15\\bin\\qgis-ltr-bin.exe" --scratch <scratch folder>
         [--zip dist\\attenix-<version>.zip] [--study <study.gpkg>] [--locale nl]
 
 It unpacks the zip into ``<scratch>\\plugins\\attenix``, points ``QGIS_PLUGINPATH`` at that folder's parent and
@@ -8,7 +8,7 @@ It unpacks the zip into ``<scratch>\\plugins\\attenix``, points ``QGIS_PLUGINPAT
 ``QGIS\\QGIS3.ini`` beforehand (as the setup does), starts QGIS, and lets QGIS run ``smoke_code.py`` (``--code``): it
 checks that the plugin is loaded with its menu, opens the study and its newest results when given, saves a
 screenshot, writes ``<scratch>\\report.json`` and closes QGIS. The user's own QGIS profile is never touched. It does
-not start when ``E:\\attenix\\temp\\ui-test.lock`` says ``PAUSED`` (the console is shared with UI tests).
+not start when the file named by ``ATTENIX_UI_TEST_LOCK`` says ``PAUSED`` (a console shared with UI tests).
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-LOCK = Path(r"E:\attenix\temp\ui-test.lock")
+LOCK = Path(os.environ["ATTENIX_UI_TEST_LOCK"]) if os.environ.get("ATTENIX_UI_TEST_LOCK") else None
 
 SMOKE_CODE = r'''
 import json, os, traceback
@@ -137,7 +137,7 @@ def main(argv=None) -> int:
     parser.add_argument("--timeout", type=float, default=180.0)
     args = parser.parse_args(argv)
 
-    if LOCK.exists() and "PAUSED" in LOCK.read_text(encoding="utf-8", errors="replace"):
+    if LOCK is not None and LOCK.exists() and "PAUSED" in LOCK.read_text(encoding="utf-8", errors="replace"):
         print("ui-test.lock says PAUSED: no GUI programs now")
         return 3
     archive = args.zip or max((ROOT / "dist").glob("attenix-*.zip"), key=lambda p: p.stat().st_mtime)

@@ -1,7 +1,7 @@
 """Test set-up: a headless QGIS with a scratch profile, test studies, and the fake ``attenix``.
 
 The user's own QGIS profile is never touched: ``QGIS_CUSTOM_CONFIG_PATH`` points to a scratch folder before QGIS
-starts (``scripts/test.cmd`` sets it under E:\\attenix\\temp on the development PC; otherwise a temporary folder).
+starts (``scripts/test.cmd`` sets it to its scratch folder; otherwise a temporary folder).
 """
 
 from __future__ import annotations
