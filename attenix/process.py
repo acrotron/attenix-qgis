@@ -5,7 +5,8 @@ of standard output and standard error to the task's loop, which also watches for
 in a process group of its own without a console window, so that Cancel can send it Ctrl+Break, which the command-line
 tool handles as Ctrl+C (its InterruptHandler: the first stops the calculation and keeps what was finished, a second
 stops at once). Elsewhere Cancel sends SIGINT. ``request_stop`` is the one place that knows how the engine is asked
-to stop.
+to stop; when it cannot send Ctrl+Break, the runner creates the file the tool was given with ``--cancel-file``, which
+stops it the same way.
 """
 
 from __future__ import annotations
@@ -91,30 +92,29 @@ def parse_line(line: str) -> Optional[dict]:
 class Progress:
     """Turns the progress lines of a calculation into one percentage that never goes back.
 
-    The known stages share the bar in order; a stage the plugin does not know (stages may grow) keeps the part of the
-    stage before it, and only its message is shown.
+    The engine's stages (preparing, receivers, grid, writing) share the bar in order; the grids get half of the
+    calculation's part when the study has grids. A stage the plugin does not know (stages may grow) keeps the part of
+    the stage before it, and only its message is shown. A total of 0 means the amount is not known yet.
     """
 
-    BANDS = {
-        "preparing": (0.0, 5.0),
-        "paths": (5.0, 35.0),
-        "receivers": (35.0, 70.0),
-        "grid": (70.0, 95.0),
-        "writing": (95.0, 100.0),
-    }
-
-    def __init__(self):
+    def __init__(self, grids: bool = False):
         self.percent = 0.0
         self.stage: Optional[str] = None
         self.message: Optional[str] = None
-        self._band = (0.0, 5.0)
+        self.bands = {
+            "preparing": (0.0, 5.0),
+            "receivers": (5.0, 50.0) if grids else (5.0, 95.0),
+            "grid": (50.0, 95.0) if grids else (95.0, 95.0),
+            "writing": (95.0, 100.0),
+        }
+        self._band = self.bands["preparing"]
 
     def update(self, event: dict) -> float:
         stage = event.get("stage")
         if isinstance(stage, str):
             self.stage = stage
-            if stage in self.BANDS:
-                self._band = self.BANDS[stage]
+            if stage in self.bands:
+                self._band = self.bands[stage]
         message = event.get("message")
         if isinstance(message, str) and message:
             self.message = message
@@ -136,7 +136,8 @@ class Runner:
                  on_stdout: Optional[Callable[[str], None]] = None,
                  on_stderr: Optional[Callable[[str], None]] = None,
                  is_cancelled: Callable[[], bool] = lambda: False,
-                 second_stop_after: float = SECOND_STOP_AFTER, kill_after: float = KILL_AFTER):
+                 second_stop_after: float = SECOND_STOP_AFTER, kill_after: float = KILL_AFTER,
+                 cancel_file: Optional[str] = None):
         self.command = command
         self.cwd = cwd
         self.on_stdout = on_stdout or (lambda line: None)
@@ -144,6 +145,8 @@ class Runner:
         self.is_cancelled = is_cancelled
         self.second_stop_after = second_stop_after
         self.kill_after = kill_after
+        self.cancel_file = cancel_file  # given to the tool with --cancel-file: the fallback when Ctrl+Break fails
+        self.used_cancel_file = False
         self.stdout_lines: list = []
         self.stderr_lines: list = []
         self.stop_requests = 0
@@ -202,7 +205,7 @@ class Runner:
                 if stopped_at is None:
                     stopped_at = now
                     self.stop_requests += 1
-                    if not request_stop(process):
+                    if not request_stop(process) and not self._touch_cancel_file():
                         self._kill(process)
                 elif self.stop_requests == 1 and now - stopped_at > self.second_stop_after:
                     self.stop_requests += 1
@@ -214,6 +217,17 @@ class Runner:
             reader.join(timeout=1.0)
         self.returncode = process.wait()
         return self.returncode
+
+    def _touch_cancel_file(self) -> bool:
+        if not self.cancel_file:
+            return False
+        try:
+            with open(self.cancel_file, "w", encoding="utf-8") as handle:
+                handle.write("cancel\n")
+        except OSError:
+            return False
+        self.used_cancel_file = True
+        return True
 
     def _kill(self, process):
         if process.poll() is None:

@@ -116,6 +116,17 @@ def variants(study: str) -> list:
     return sorted(names, key=str.casefold)
 
 
+def feature_count(path: str, table: str) -> int:
+    """The number of rows of a table, 0 when the file or table is not there."""
+    try:
+        with closing(_connect(path)) as connection:
+            if table not in _table_names(connection):
+                return 0
+            return int(connection.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0])
+    except sqlite3.Error:
+        return 0
+
+
 @dataclass(frozen=True)
 class StudyLayer:
     table: str

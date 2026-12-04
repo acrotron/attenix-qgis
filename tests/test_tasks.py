@@ -41,7 +41,10 @@ def test_calculate_reports_progress_and_the_run(fake_cli, study, tmp_path):
     assert run.state == "Complete" and run.has_results
     assert task.run_id == run.id
     assert "plan: full, 3 receivers in 1 work unit" in task.messages
-    assert command_log(tmp_path, "calculate") == [["calculate", study, "--progress-format", "jsonl"]]
+    [call] = command_log(tmp_path, "calculate")
+    assert call[:4] == ["calculate", study, "--progress-format", "jsonl"]
+    assert call[4] == "--cancel-file" and not os.path.exists(call[5]), "a new cancel file per run, removed after"
+    assert "--no-progress" not in call
 
 
 def test_calculate_a_variant(fake_cli, study, tmp_path):
@@ -49,8 +52,8 @@ def test_calculate_a_variant(fake_cli, study, tmp_path):
     ok, _ = run_task(task)
     assert ok
     assert studies.read_run(task.run_folder).variant == "With screen"
-    assert command_log(tmp_path, "calculate") == [
-        ["calculate", study, "--variant", "With screen", "--progress-format", "jsonl"]]
+    [call] = command_log(tmp_path, "calculate")
+    assert call[:6] == ["calculate", study, "--variant", "With screen", "--progress-format", "jsonl"]
 
 
 def test_an_old_tool_is_reported_as_too_old(fake_cli, study, monkeypatch, tmp_path):
@@ -71,6 +74,37 @@ def test_a_failed_calculation(fake_cli, study, monkeypatch):
     assert "fake failure" in task.failure_text()
 
 
+def test_a_refused_run_has_no_folder(fake_cli, study, monkeypatch):
+    monkeypatch.setenv("FAKE_ATTENIX_REFUSE", "1")
+    task = CalculateTask(fake_cli, study)
+    ok, _ = run_task(task)
+    assert not ok
+    assert task.run_event == {"type": "run", "id": None, "folder": None, "state": "failed"}
+    assert task.run_folder is None and task.run_id is None
+    assert "refused" in task.failure_text()
+    assert studies.list_runs(study) == []
+
+
+def test_missing_methods_are_explained(fake_cli, study, monkeypatch):
+    monkeypatch.setenv("FAKE_ATTENIX_NO_EDITIONS", "1")
+    for task in (CalculateTask(fake_cli, study), CheckTask(fake_cli, study)):
+        ok, _ = run_task(task)
+        assert not ok and task.returncode == 4
+        text = task.failure_text()
+        assert text.startswith("Attenix cannot work with the calculation methods of this study:")
+        assert "nl-omgr-ive@2026-07" in text
+
+
+def test_check_a_variant_with_the_study_settings(fake_cli, study, tmp_path):
+    variant = studies.variant_path(study, "With screen")
+    task = CheckTask(fake_cli, variant)
+    ok, _ = run_task(task)
+    assert ok
+    assert command_log(tmp_path, "check-study") == [
+        ["check-study", os.path.abspath(study), "--format", "json", "--variant", "With screen"]]
+    assert task.report["study"] == os.path.abspath(variant)
+
+
 def test_cancel_stops_the_calculation_and_keeps_the_run(fake_cli, study, monkeypatch):
     monkeypatch.setenv("FAKE_ATTENIX_WAIT_FOR_STOP", "1")
     monkeypatch.setenv("FAKE_ATTENIX_DELAY", "0.05")
@@ -80,6 +114,7 @@ def test_cancel_stops_the_calculation_and_keeps_the_run(fake_cli, study, monkeyp
     assert task.status() == QgsTask.TaskStatus.Terminated or task.isCanceled()
     assert task.state == "cancelled"
     assert task.runner.stop_requests == 1 and not task.runner.killed
+    assert not task.runner.used_cancel_file, "Ctrl+Break first; the cancel file is the fallback"
     assert studies.read_run(task.run_folder).state == "Incomplete"
 
 

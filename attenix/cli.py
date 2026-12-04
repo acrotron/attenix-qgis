@@ -49,6 +49,7 @@ class Capabilities:
     progress_jsonl: bool = False
     check_study_json: bool = False
     licence: bool = False
+    cancel_file: bool = False
 
     @property
     def complete(self) -> bool:
@@ -221,11 +222,12 @@ def capabilities(cli: Cli) -> Capabilities:
         return cached
     code, out, err = run_quick(cli, "calculate", "--help")
     progress = code == 0 and "--progress-format" in out
+    cancel_file = code == 0 and "--cancel-file" in out
     code, out, err = run_quick(cli, "check-study", "--help")
     check = code == 0 and "--format" in out
     code, out, err = run_quick(cli, "licence", "show", "--help")
     licence = code == 0 and "--format" in out
-    result = Capabilities(progress_jsonl=progress, check_study_json=check, licence=licence)
+    result = Capabilities(progress_jsonl=progress, check_study_json=check, licence=licence, cancel_file=cancel_file)
     _capabilities_cache[key] = result
     return result
 

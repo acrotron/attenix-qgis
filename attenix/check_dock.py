@@ -110,7 +110,7 @@ class CheckDock(QDockWidget):
             if problem.get("code"):
                 severity_item.setToolTip(str(problem.get("code")))
             layer_item = QStandardItem(layers.layer_name(table) if table else tr("(study)"))
-            object_item = QStandardItem(self._object_text(study, table, fid))
+            object_item = QStandardItem(self._object_text(study, table, fid, problem))
             attribute_item = QStandardItem(str(problem.get("attribute") or ""))
             message_item = QStandardItem(str(problem.get("message") or ""))
             message_item.setToolTip(str(problem.get("message") or ""))
@@ -120,7 +120,14 @@ class CheckDock(QDockWidget):
         for column in range(4):
             self.view.resizeColumnToContents(column)
 
-    def _object_text(self, study: str, table, fid) -> str:
+    def _object_text(self, study: str, table, fid, problem: Optional[dict] = None) -> str:
+        """The object as people know it: its name and id from the report (engine), else from its layer, else its fid."""
+        problem = problem or {}
+        name, identifier = problem.get("name"), problem.get("id")
+        if name and identifier:
+            return f"{name} ({identifier})"
+        if name or identifier:
+            return str(name or identifier)
         if fid is None or table is None:
             return ""
         layer = layers.find_layer(study, str(table))

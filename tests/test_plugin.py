@@ -218,7 +218,8 @@ def test_check_lists_the_problems_and_a_click_zooms(plugin, fake_cli, study):
     assert dock is not None and dock.isVisible()
     assert dock.model.rowCount() == 3
     row = [dock.model.item(0, column).text() for column in range(5)]
-    assert row == ["Error", "Receivers", "R2", "name", "Receiver R2 has no name."]
+    assert row == ["Error", "Receivers", "R2", "name", "R2.name: the receiver has no name."]
+    assert dock.model.item(1, 2).text() == "Main building (B1)"
     assert dock.model.item(2, 1).text() == "(study)"
     assert dock.summary.text() == "district: 1 error(s), 1 warning(s), 1 note(s)"
     receivers = layers.find_layer(study, "receivers")

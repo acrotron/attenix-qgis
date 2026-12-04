@@ -161,6 +161,27 @@ def test_a_graduated_style_of_the_results_file_is_kept(project, study):
     assert ranges[0].symbol().color().name() == "#010203"
 
 
+def test_switching_the_indicator_keeps_the_style_and_moves_its_labels(project, study):
+    from qgis.core import QgsPalLayerSettings, QgsVectorLayerSimpleLabeling
+
+    folder = add_run(study, "20261204-101500", grids=False)
+    results = os.path.join(folder, "results.gpkg")
+    layer = QgsVectorLayer(f"{results}|layername=receiver_results", "r", "ogr")
+    layer.setRenderer(layers.noise_renderer("Lden", layer))
+    settings = QgsPalLayerSettings()
+    settings.fieldName = 'round("Lden", 1)'
+    settings.isExpression = True
+    layer.setLabeling(QgsVectorLayerSimpleLabeling(settings))
+    layer.setLabelsEnabled(True)
+    save_default_style(layer)
+    del layer
+    run = studies.list_runs(study)[0]
+    [shown] = layers.load_results(study, run, "Lnight", project)
+    assert shown.renderer().classAttribute() == "Lnight"
+    assert shown.labeling().settings().fieldName == 'round("Lnight", 1)'
+    assert shown.labelsEnabled()
+
+
 def test_contours_are_added_to_the_results(project, study, tmp_path):
     path = gpkgutil.make_contours(str(tmp_path / "contours.gpkg"), "G1", "Lden", "envelope")
     added = layers.load_contours(study, path, "20261204-101500 · G1 · Lden", project)

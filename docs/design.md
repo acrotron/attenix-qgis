@@ -67,44 +67,74 @@ The plugin uses only documented commands and files. What version 1 needs:
 |---|---|---|
 | Locate the CLI | `attenix --version` on `PATH`, else Studio's install folder (registry, `InstallLocation`) | exists |
 | Calculate | `attenix calculate <study.gpkg> [--variant <name>]` writes a run into `<study>.runs/` | exists |
-| Progress | `--progress-format jsonl`: one JSON object per line on standard error (`{"type":"progress","stage":…,"done":n,"total":m}`, then `{"type":"run","id":…,"folder":…,"state":…}`) | **to add** (engine) |
-| Cancel | Ctrl+Break / SIGINT ends the run as cancelled (`InterruptHandler`) | exists; check from a GUI process on Windows |
+| Progress | `--progress-format jsonl`: one JSON object per line on standard error (`{"type":"progress","stage":…,"done":n,"total":m}`, then `{"type":"run","id":…,"folder":…,"state":…}`) | attenix#444 |
+| Cancel | Ctrl+Break / SIGINT ends the run as on Ctrl+C (`InterruptHandler`); `--cancel-file <path>` as well | exists; Ctrl+Break from QGIS tested; cancel file attenix#444 |
 | Results | `<study>.runs/<run>/run.json` and `results.gpkg` (docs: formats/runs-folder.md, geopackage-schema-v1.md) | exists |
 | Contours | `attenix contours …` | exists |
-| Check | `attenix check-study <study.gpkg> --format json` (the rule set of Studio's *Check study*) | **to add** (engine) |
-| Styles | the `layer_styles` table of the study, written by the engine for every layer it knows; `attenix study styles <study.gpkg>` adds or refreshes them in an existing study | **to add** (engine; Studio writes them on save) |
+| Check | `attenix check-study <study.gpkg> [--variant <name>] --format json` (the rule set of Studio's *Check study*) | attenix#444 |
+| Styles | the `layer_styles` table of the study, written by the engine for every layer it knows; `attenix study styles <study.gpkg>` adds or refreshes them in an existing study | attenix#444 (Studio writes them on save: to do) |
 | Licence | `attenix licence show --format json` (attenix#443) | later; until then the plugin shows "free licence" |
 
-### Formats the plugin reads (agreed for version 1)
+### Formats the plugin reads (as implemented in acrotron/attenix#444)
 
-**Progress** (`attenix calculate … --progress-format jsonl`): standard error carries one JSON object per line; lines that
-do not start with `{` are ordinary messages and are shown as they are.
+**Progress** (`attenix calculate … --progress-format jsonl`; also `recalculate`): standard error carries one JSON
+object per line, flushed per line, in ASCII; lines that do not start with `{` are ordinary messages and are shown as
+they are. Standard output, results and exit codes are as without the option.
 
 ```json
-{"type":"progress","stage":"preparing|paths|receivers|grid|writing","done":1200,"total":5400,"message":"Receivers 1 200 of 5 400"}
+{"type":"progress","stage":"preparing","done":0,"total":0,"message":"reading the study"}
+{"type":"progress","stage":"preparing","done":0,"total":412,"message":"plan: full, 412 receivers in 4 work units"}
+{"type":"progress","stage":"receivers","done":391,"total":412,"message":"calculating: 391 of 412 receivers (94.9 %), …"}
+{"type":"progress","stage":"grid","done":2140,"total":6659,"message":"grid kaart: level 2 of 3 (20 m), 2140 of 6659 points (32.1 %), …"}
+{"type":"progress","stage":"writing","done":0,"total":0,"message":"writing the results"}
 {"type":"warning","message":"…"}
-{"type":"run","id":"20261204-101500","folder":"E:\work\district.runs\20261204-101500","state":"completed|cancelled|failed"}
+{"type":"run","id":"20261204-100219","folder":"E:\work\district.runs\20261204-100219","state":"completed"}
 ```
 
-The `run` line comes last, once; `stage` values may grow (a reader shows an unknown stage by its `message`). The exit
-code follows the CLI's existing codes.
+- `stage` is `preparing`, `receivers`, `grid` or `writing`, in that order; values may grow (a reader shows an unknown
+  stage by its `message`). `total` 0 means the amount is not known yet. Progress lines come at most once a second.
+- The `run` line comes last and once, also after an error message and from a second Ctrl+C. `state` follows the exit
+  code: `completed` (0), `cancelled` (130), `failed` (any other). `id` and `folder` are `null` with `--out`, and when a
+  run whose input was refused was removed.
+- `--no-progress` suppresses every JSON line, the `run` line included: the plugin never passes it.
+- The plugin shows the stages on one bar: preparing 0–5 %, receivers 5–95 % (5–50 % when the study has grids, the grids
+  50–95 %), writing 95–100 %; the bar never goes back.
 
-**Check** (`attenix check-study <study.gpkg> --format json`, on standard output):
+**Cancel:** the plugin sends Ctrl+Break (see *Technical notes*); the CLI stops as on one Ctrl+C (finished work kept,
+run `Incomplete`, exit 130). `--cancel-file <path>` stops it in the same way when the file exists (looked for every
+250 ms, and at the start; a new path for every run): the plugin passes it when the CLI offers it and creates the file
+only when Ctrl+Break could not be sent.
+
+**Check** (`attenix check-study <study.gpkg> [--variant <name>] --format json`, on standard output; indented over
+several lines, so the whole output is one JSON value):
 
 ```json
-{"format":"attenix-check/1","study":"E:\work\district.gpkg","errors":1,"warnings":2,
- "problems":[{"severity":"error|warning|info","code":"…","category":"…","layer":"roads","fid":12,"attribute":"surface","message":"…"}]}
+{
+  "format": "attenix-check/1",
+  "study": "E:\work\district.gpkg",
+  "errors": 1,
+  "warnings": 0,
+  "problems": [
+    {"severity": "error", "code": "attributes.missing", "category": "attributes", "layer": "obstacles", "fid": 3,
+     "attribute": "height", "message": "b3.height: …", "id": "b3", "name": null}
+  ]
+}
 ```
 
-`layer`, `fid` and `attribute` are null when a problem is about the whole study. The exit code is 0 when there is no
-error, and the CLI's code for invalid input when there is one.
+`severity` is `error`, `warning` or `info`. `layer`, `fid`, `attribute`, `id` and `name` are `null` for a problem that
+has none, such as one about the whole study. Exit code 0 without errors, 3 with errors, 4 when the study's editions are
+not installed (no JSON then; the plugin says that the study's calculation methods are not installed). A variant is
+checked with `--variant`, with its study's settings.
 
-**Styles:** the GeoPackage extension table `layer_styles` as QGIS reads and writes it (`f_table_catalog`,
-`f_table_schema`, `f_table_name`, `f_geometry_column`, `styleName`, `styleQML`, `styleSLD`, `useAsDefault`,
-`description`, `owner`, `ui`, `update_time`), one default style per layer, `styleName` `attenix`, with the renderer, the
-labels and the edit widgets (value maps from the schema's code lists, constraints for required values). The engine
-writes them for the study's layers (`attenix study styles`, and when a study is created) and for `results.gpkg` when a
-run writes it. A style a user saved under another name is never touched.
+**Styles:** QGIS's table `layer_styles` (`id`, `f_table_catalog`, `f_table_schema`, `f_table_name`,
+`f_geometry_column`, `styleName`, `styleQML`, `styleSLD`, `useAsDefault`, `description`, `owner`, `ui`,
+`update_time`), registered in `gpkg_contents` as an attributes table, one default style per layer named `attenix`, with
+the renderer, labels and edit form (aliases, value maps, constraints). QGIS applies them itself when it opens a layer.
+The engine writes them for a study's layers (`attenix study styles <study.gpkg>`, and the commands that write a
+study's layers) and for `receiver_results` and `grid_results` of every run's `results.gpkg`: graduated on `Lden` in the
+11 classes of DIN 45682 Table B.1, with the level as label from 1:2 500 (`round("Lden", 1)`). When the user chooses
+another indicator, the plugin keeps that style and changes only its attribute (and the label's column). A style a user
+saved under another name is never touched.
 
 ## Working with Studio on the same study
 
@@ -131,7 +161,7 @@ A GeoPackage must have one writer at a time. Rules:
   interrupt stops it at once; 15 s later the process is ended. All of it is in `attenix/process.py` (`request_stop`).
 - **Styles:** QGIS applies a layer's default style from `layer_styles` only when that table is registered in
   `gpkg_contents` (data type `attributes`), as QGIS registers it itself (tested 4 December 2026 with QGIS 3.44); the
-  engine should register it so. A table without that registration is read by the plugin itself as a fallback.
+  engine registers it so (attenix#444). A table without that registration is read by the plugin itself as a fallback.
 - **Languages:** Dutch and English, following QGIS's locale, with Qt `.ts` translations.
 - **Tests:** pytest with `qgis.testing` headless (`python-qgis-ltr.bat` locally; the `qgis/qgis` container in CI), and
   a fake `attenix` (a small script) for the process tests; end-to-end tests with the real CLI where it is installed.

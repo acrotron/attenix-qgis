@@ -484,6 +484,14 @@
       <translation>De geïnstalleerde Attenix is te oud voor deze plugin: werk Attenix Studio bij.</translation>
     </message>
     <message>
+      <source>they are not installed.</source>
+      <translation>ze zijn niet geïnstalleerd.</translation>
+    </message>
+    <message>
+      <source>Attenix cannot work with the calculation methods of this study: {0} Install them with Attenix Studio, or choose other methods for the study in Studio.</source>
+      <translation>Attenix kan niet werken met de rekenmethoden van dit onderzoek: {0} Installeer ze met Attenix Studio, of kies in Studio andere rekenmethoden voor het onderzoek.</translation>
+    </message>
+    <message>
       <source>The Attenix command-line tool stopped with exit code {0}.</source>
       <translation>De opdrachtregel van Attenix stopte met afsluitcode {0}.</translation>
     </message>

@@ -29,6 +29,7 @@ LOCK = Path(r"E:\attenix\temp\ui-test.lock")
 SMOKE_CODE = r'''
 import json, os, traceback
 from qgis.PyQt.QtCore import QTimer
+import qgis.core
 import qgis.utils
 
 report_path = os.environ["ATTENIX_SMOKE_REPORT"]
@@ -51,18 +52,47 @@ def finish():
             group = plugin.open_study(study)
             report["groups"] = [child.name() for child in group.children()]
             report["layers"] = [node.layer().name() for node in group.findLayers()]
+            report["about"] = plugin.about_text()
+            if os.environ.get("ATTENIX_SMOKE_CALCULATE"):
+                calculate(plugin, study)
+                return
             runs = [run for run in studies.list_runs(study, None) if run.has_results]
             if runs:
                 shown = layers.load_results(study, runs[0], "Lden")
                 report["results"] = [layer.name() for layer in shown]
-            report["about"] = plugin.about_text()
-        from qgis.PyQt.QtWidgets import QApplication
-        QApplication.processEvents()
-        iface.mapCanvas().refreshAllLayers()
-        QTimer.singleShot(4000, shoot)
+        show()
     except Exception:
         report["error"] = traceback.format_exc()
         write_and_quit()
+
+
+def show():
+    from qgis.PyQt.QtWidgets import QApplication
+    QApplication.processEvents()
+    qgis.utils.iface.mapCanvas().refreshAllLayers()
+    QTimer.singleShot(4000, shoot)
+
+
+def calculate(plugin, study):
+    """As Attenix > Calculate does after its dialog: the task in QGIS's task manager, then the results."""
+    from attenix.tasks import CalculateTask
+    from attenix import layers
+    progress = []
+
+    def done(task, ok):
+        plugin._calculated(task, ok)
+        report["calculation"] = {"ok": ok, "state": task.state, "run": task.run_id, "exit": task.returncode,
+                                 "progress": progress[:3] + progress[-3:]}
+        report["results"] = [layer.name() for layer in layers.study_layers_in_project(study)] + [
+            layer.name() for layer in qgis.core.QgsProject.instance().mapLayers().values()
+            if layer.customProperty(layers.KIND_PROPERTY) == "results"]
+        report["messages"] = [item.text() for item in qgis.utils.iface.messageBar().items()]
+        show()
+
+    cli = plugin.require_cli()
+    task = CalculateTask(cli, study, on_done=done)
+    task.progressChanged.connect(lambda value: progress.append(round(value, 1)))
+    plugin.start_task(task)
 
 
 def shoot():
@@ -102,6 +132,8 @@ def main(argv=None) -> int:
     parser.add_argument("--zip", type=Path, help="the plugin zip (default: the newest in dist)")
     parser.add_argument("--study", help="a study to open")
     parser.add_argument("--locale", default="en", help="QGIS's locale for the run (en, nl)")
+    parser.add_argument("--cli", help="the attenix command-line tool to set in the plugin's settings")
+    parser.add_argument("--calculate", action="store_true", help="calculate the study and show the results")
     parser.add_argument("--timeout", type=float, default=180.0)
     args = parser.parse_args(argv)
 
@@ -119,7 +151,8 @@ def main(argv=None) -> int:
     ini = profile / "profiles" / "default" / "QGIS" / "QGIS3.ini"
     ini.parent.mkdir(parents=True)
     ini.write_text(f"[PythonPlugins]\nattenix=true\n\n[locale]\noverrideFlag=true\nuserLocale={args.locale}\n"
-                   "\n[qgis]\nshowTips=false\nwarnOldProjectVersion=false\n", encoding="utf-8")
+                   "\n[qgis]\nshowTips=false\nwarnOldProjectVersion=false\n"
+                   + (f"\n[attenix]\ncliPath={Path(args.cli).as_posix()}\n" if args.cli else ""), encoding="utf-8")
     # QGIS runs the code given with --code once it has started; the code waits for the plugin and the main window.
     code = scratch / "smoke_code.py"
     code.write_text(SMOKE_CODE, encoding="utf-8")
@@ -134,6 +167,8 @@ def main(argv=None) -> int:
     })
     if args.study:
         environment["ATTENIX_SMOKE_STUDY"] = os.path.abspath(args.study)
+    if args.calculate:
+        environment["ATTENIX_SMOKE_CALCULATE"] = "1"
     started = time.monotonic()
     process = subprocess.Popen([args.qgis, "--noversioncheck", "--nologo", "--code", str(code)], env=environment)
     try:

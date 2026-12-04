@@ -5,7 +5,8 @@ contours. Its behaviour is set with environment variables:
 - ``FAKE_ATTENIX_OLD=1``: a tool from before the plugin's formats (no ``--progress-format``, no ``check-study``).
 - ``FAKE_ATTENIX_STEPS`` / ``FAKE_ATTENIX_DELAY``: progress steps of the receivers and the seconds per step.
 - ``FAKE_ATTENIX_WAIT_FOR_STOP=1``: the calculation runs until it is interrupted (Ctrl+Break, Ctrl+C or SIGINT).
-- ``FAKE_ATTENIX_FAIL=1``: the calculation fails.
+- ``FAKE_ATTENIX_FAIL=1``: the calculation fails; ``FAKE_ATTENIX_REFUSE=1``: the input is refused and the run removed.
+- ``FAKE_ATTENIX_NO_EDITIONS=1``: the study's editions are not installed (exit code 4).
 - ``FAKE_ATTENIX_CHECK``: a JSON file with the problems the check reports.
 - ``FAKE_ATTENIX_LOG``: a file to which every command line is appended as a JSON line.
 """
@@ -55,12 +56,13 @@ def help_text(command: str) -> int:
     if command == "calculate":
         print("Usage:\n  attenix calculate <scene> [options]\n\nOptions:\n  --variant <variant>\n  --no-progress")
         if not old:
-            print("  --progress-format <text|jsonl>  The form of the progress on standard error.")
+            print("  --progress-format <format>  text or jsonl (one JSON object per line for programs)")
+            print("  --cancel-file <path>  Stops the calculation as one Ctrl+C does when this file exists")
         return 0
     if command == "check-study":
         if old:
             return usage_error("Unrecognized command or argument 'check-study'.")
-        print("Usage:\n  attenix check-study <study> [options]\n\nOptions:\n  --format <text|json>")
+        print("Usage:\n  attenix check-study <study> [options]\n\nOptions:\n  --variant <name>\n  --format <format>")
         return 0
     if command == "licence":
         if env("FAKE_ATTENIX_LICENCE"):
@@ -109,9 +111,24 @@ def calculate(args: list) -> int:
     source = study
     if variant:
         source = os.path.join(os.path.splitext(study)[0] + ".variants", variant + ".gpkg")
+    if env("FAKE_ATTENIX_NO_EDITIONS") == "1":
+        sys.stderr.write("attenix: No version of the study's edition nl-omgr-ive@2026-07 is installed.\n")
+        emit({"type": "run", "id": None, "folder": None, "state": "failed"})
+        return 4
     if not os.path.isfile(source):
         sys.stderr.write(f"attenix: the study '{source}' does not exist.\n")
+        emit({"type": "run", "id": None, "folder": None, "state": "failed"})
         return 3
+    cancel_file = option(args, "--cancel-file")
+    if cancel_file:
+        import threading
+
+        def watch():
+            while not os.path.exists(cancel_file):
+                time.sleep(0.25)
+            on_interrupt(None, None)
+
+        threading.Thread(target=watch, daemon=True).start()
     runs = os.path.splitext(study)[0] + ".runs"
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     run_id, number = stamp, 2
@@ -127,10 +144,17 @@ def calculate(args: list) -> int:
         record["variant"] = variant
     write_record(folder, record)
     print("module nl-omgr-ive@2026-07/1.5.5 (newest installed of the study's edition)", flush=True)
-    sys.stderr.write("plan: full, 3 receivers in 1 work unit\n")
-    emit({"type": "progress", "stage": "preparing", "done": 0, "total": 1, "message": "Preparing"})
+    emit({"type": "progress", "stage": "preparing", "done": 0, "total": 0, "message": "reading the study"})
     shutil.copyfile(source, os.path.join(folder, "input.gpkg"))
-    emit({"type": "progress", "stage": "preparing", "done": 1, "total": 1, "message": "Preparing"})
+    if env("FAKE_ATTENIX_REFUSE") == "1":
+        shutil.rmtree(folder)
+        sys.stderr.write("error receivers R1: the receiver lies inside building B1\n")
+        sys.stderr.write("attenix: the input was refused: 1 error\n")
+        emit({"type": "run", "id": None, "folder": None, "state": "failed"})
+        return 3
+    sys.stderr.write("plan: full, 3 receivers in 1 work unit\n")
+    emit({"type": "progress", "stage": "preparing", "done": 0, "total": 3,
+          "message": "plan: full, 3 receivers in 1 work unit"})
     steps = int(env("FAKE_ATTENIX_STEPS", "4"))
     delay = float(env("FAKE_ATTENIX_DELAY", "0.01"))
     wait = env("FAKE_ATTENIX_WAIT_FOR_STOP") == "1"
@@ -152,10 +176,9 @@ def calculate(args: list) -> int:
         sys.stderr.write("attenix: the calculation failed: fake failure\n")
         emit({"type": "run", "id": run_id, "folder": folder, "state": "failed"})
         return 1
-    emit({"type": "progress", "stage": "writing", "done": 0, "total": 1, "message": "Writing the results"})
+    emit({"type": "progress", "stage": "writing", "done": 0, "total": 0, "message": "writing the results"})
     gpkgutil.make_results(os.path.join(folder, "results.gpkg"), receivers_of(source),
                           offset=-3.0 if variant else 0.0)
-    emit({"type": "progress", "stage": "writing", "done": 1, "total": 1, "message": "Writing the results"})
     state = "Incomplete" if interrupts else "Complete"
     record.update(state=state, ended=datetime.datetime.now().astimezone().isoformat(), kind="full",
                   reason="cancelled: 0 work unit(s) finished" if interrupts else None)
@@ -172,6 +195,11 @@ def check_study(args: list) -> int:
     if option(args, "--format") != "json":
         return usage_error("this fake supports --format json only")
     study = os.path.abspath(args[0])
+    if option(args, "--variant"):
+        study = os.path.join(os.path.splitext(study)[0] + ".variants", option(args, "--variant") + ".gpkg")
+    if env("FAKE_ATTENIX_NO_EDITIONS") == "1":
+        sys.stderr.write("attenix: No version of the study's edition nl-omgr-ive@2026-07 is installed.\n")
+        return 4
     path = env("FAKE_ATTENIX_CHECK")
     if path:
         with open(path, encoding="utf-8") as handle:
@@ -179,16 +207,19 @@ def check_study(args: list) -> int:
     else:
         problems = [
             {"severity": "error", "code": "attributes.missing", "category": "attributes", "layer": "receivers",
-             "fid": 2, "attribute": "name", "message": "Receiver R2 has no name."},
+             "fid": 2, "attribute": "name", "message": "R2.name: the receiver has no name.", "id": "R2",
+             "name": None},
             {"severity": "warning", "code": "geometry.near", "category": "geometry", "layer": "obstacles", "fid": 1,
-             "attribute": None, "message": "Building B1 lies close to receiver R2."},
+             "attribute": None, "message": "Main building (B1): lies close to receiver R2.", "id": "B1",
+             "name": "Main building"},
             {"severity": "info", "code": "settings.default-edition", "category": "settings", "layer": None,
-             "fid": None, "attribute": None, "message": "The study has no settings; the default edition is used."},
+             "fid": None, "attribute": None, "message": "The study has no settings; the default edition is used.",
+             "id": None, "name": None},
         ]
     report = {"format": "attenix-check/1", "study": study,
               "errors": sum(1 for p in problems if p["severity"] == "error"),
               "warnings": sum(1 for p in problems if p["severity"] == "warning"), "problems": problems}
-    print(json.dumps(report, indent=1))
+    print(json.dumps(report, indent=2))
     return 3 if report["errors"] else 0
 
 

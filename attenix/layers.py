@@ -8,11 +8,13 @@ from typing import Optional
 from qgis.core import (
     QgsGraduatedSymbolRenderer,
     QgsLayerTreeGroup,
+    QgsPalLayerSettings,
     QgsProject,
     QgsProviderRegistry,
     QgsRendererRange,
     QgsSymbol,
     QgsVectorLayer,
+    QgsVectorLayerSimpleLabeling,
 )
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtXml import QDomDocument
@@ -226,14 +228,37 @@ def noise_renderer(attribute: str, layer: QgsVectorLayer, closed_lower: bool = F
 
 
 def apply_indicator(layer: QgsVectorLayer, indicator: str) -> None:
-    """Shows ``indicator``: the study's own graduated style for it when there is one, else the general colour scale."""
+    """Shows ``indicator``: the results file's own graduated style (classes, colours, labels) pointed at it when there
+    is one, else the general colour scale. A label of the previous level column follows the indicator too."""
     renderer = layer.renderer()
     if isinstance(renderer, QgsGraduatedSymbolRenderer) and renderer.ranges():
+        previous = renderer.classAttribute()
         renderer.setClassAttribute(indicator)
     else:
+        previous = None
         layer.setRenderer(noise_renderer(indicator, layer))
+    if previous and previous != indicator:
+        relabel(layer, previous, indicator)
     layer.setCustomProperty(INDICATOR_PROPERTY, indicator)
     layer.triggerRepaint()
+
+
+def relabel(layer: QgsVectorLayer, previous: str, indicator: str) -> bool:
+    """Points a simple labelling of the column ``previous`` (a field or an expression with "previous") at ``indicator``."""
+    labeling = layer.labeling()
+    if not isinstance(labeling, QgsVectorLayerSimpleLabeling):
+        return False
+    settings = QgsPalLayerSettings(labeling.settings())
+    field = settings.fieldName or ""
+    if settings.isExpression:
+        changed = field.replace(f'"{previous}"', f'"{indicator}"')
+    else:
+        changed = indicator if field == previous else field
+    if changed == field:
+        return False
+    settings.fieldName = changed
+    layer.setLabeling(QgsVectorLayerSimpleLabeling(settings))
+    return True
 
 
 def ensure_study_group(path: str, project: Optional[QgsProject] = None) -> QgsLayerTreeGroup:

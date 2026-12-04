@@ -5,11 +5,13 @@ from __future__ import annotations
 import json
 import os
 import re
+import tempfile
 from typing import Callable, Optional
 
 from qgis.core import Qgis, QgsMessageLog, QgsTask
 
 from . import cli as clis
+from . import study as studies
 from .i18n import tr
 from .process import Progress, Runner, parse_line
 
@@ -39,6 +41,7 @@ class CliTask(QgsTask):
         self.messages: list = []
         self.stdout: list = []
         self.runner: Optional[Runner] = None
+        self.cancel_file: Optional[str] = None
 
     # Worker thread -------------------------------------------------------------------------------------------------
     def run(self) -> bool:
@@ -48,10 +51,15 @@ class CliTask(QgsTask):
                 if not all(getattr(capabilities, name) for name in self.needs):
                     self.too_old = True
                     return False
+            self.prepare()
             log(" ".join(self.cli.args(*self.arguments)))
             self.runner = Runner(self.cli.args(*self.arguments), cwd=self.cwd, on_stdout=self.handle_stdout,
-                                 on_stderr=self.handle_stderr, is_cancelled=self.isCanceled)
-            self.returncode = self.runner.run()
+                                 on_stderr=self.handle_stderr, is_cancelled=self.isCanceled,
+                                 cancel_file=self.cancel_file)
+            try:
+                self.returncode = self.runner.run()
+            finally:
+                self.cleanup()
             if self.returncode is None:
                 self.error = self.runner.error
                 return False
@@ -59,6 +67,16 @@ class CliTask(QgsTask):
         except Exception as error:  # noqa: BLE001 - a task must not raise into QGIS's task manager
             self.error = f"{type(error).__name__}: {error}"
             return False
+
+    def prepare(self) -> None:
+        """For subclasses: the last preparations in the worker thread, before the tool starts."""
+
+    def cleanup(self) -> None:
+        if self.cancel_file:
+            try:
+                os.remove(self.cancel_file)
+            except OSError:
+                pass
 
     def handle_stdout(self, line: str) -> None:
         self.stdout.append(line)
@@ -93,6 +111,11 @@ class CliTask(QgsTask):
         if self.error:
             return self.error
         lines = [m for m in self.messages if m.strip()]
+        if self.returncode == 4:
+            # The CLI's exit code when the study's methods (editions) are not installed or cannot be used together.
+            detail = " ".join(lines[-2:]) if lines else tr("they are not installed.")
+            return tr("Attenix cannot work with the calculation methods of this study: {0} Install them with Attenix "
+                      "Studio, or choose other methods for the study in Studio.").format(detail)
         if lines:
             return "\n".join(lines[-3:])
         if self.returncode is not None:
@@ -115,10 +138,26 @@ class CalculateTask(CliTask):
                          on_done=on_done)
         self.study = study
         self.variant = variant
-        self.progress = Progress()
+        target = studies.variant_path(study, variant) if variant else study
+        self.progress = Progress(grids=studies.feature_count(target, "grids") > 0)
         self.run_event: Optional[dict] = None
         self.run_folder: Optional[str] = None
         self._last_stage = None
+
+    def prepare(self) -> None:
+        # The cancel file is the fallback when Ctrl+Break cannot be sent (request_stop); a new path for every run.
+        if clis.capabilities(self.cli).cancel_file:
+            folder = tempfile.mkdtemp(prefix="attenix-qgis-")
+            self.cancel_file = os.path.join(folder, "cancel")
+            self.arguments += ["--cancel-file", self.cancel_file]
+
+    def cleanup(self) -> None:
+        super().cleanup()
+        if self.cancel_file:
+            try:
+                os.rmdir(os.path.dirname(self.cancel_file))
+            except OSError:
+                pass
 
     def handle_event(self, event: dict) -> None:
         kind = event.get("type")
@@ -165,8 +204,15 @@ class CheckTask(CliTask):
     needs = ("check_study_json",)
 
     def __init__(self, cli: clis.Cli, study: str, on_done=None):
-        super().__init__(tr("Checking {0}").format(os.path.basename(study)), cli,
-                         ["check-study", study, "--format", "json"], cwd=os.path.dirname(study), on_done=on_done)
+        # A variant is checked as the study's variant, with the study's settings (--variant).
+        study_path, variant = studies.study_of(study)
+        arguments = ["check-study", study_path, "--format", "json"]
+        if variant and os.path.isfile(study_path):
+            arguments += ["--variant", variant]
+        else:
+            arguments[1] = study
+        super().__init__(tr("Checking {0}").format(os.path.basename(study)), cli, arguments,
+                         cwd=os.path.dirname(study), on_done=on_done)
         self.study = study
         self.report: Optional[dict] = None
 

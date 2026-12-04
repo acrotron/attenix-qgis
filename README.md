@@ -31,6 +31,11 @@ scripts\test.cmd
 `scripts\test.cmd` points `QGIS_CUSTOM_CONFIG_PATH` at a scratch folder, so the tests never touch your QGIS profile.
 On Linux, in the `qgis/qgis` image as CI does: `QT_QPA_PLATFORM=offscreen python3 -m pytest`.
 
+`tests/test_e2e_real_cli.py` runs the plugin against a real `attenix` (open, cancel a run, calculate, results and
+indicator, check, contours) when `ATTENIX_E2E_CLI` (the CLI) and `ATTENIX_E2E_STUDY` (a study it can calculate, such as
+Studio's nijmegen-oost example) are set, with `ATTENIX_HOME` when the CLI does not carry its modules; otherwise it is
+skipped. `scripts/gui_smoke.py --cli <attenix.exe> --calculate` does the same in a real QGIS window.
+
 Translations: every user-facing text goes through `tr("…")` (`attenix/i18n.py`). After changing texts run
 `python scripts/translations.py update`, translate the new entries in `attenix/i18n/attenix_nl.ts` (natural Dutch with
 Attenix's terms: onderzoek, berekening, waarneempunten, bronnen, rekenkern, variant, controleren), and
