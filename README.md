@@ -21,10 +21,11 @@ Status: in development; not released yet.
 
 ## Developing
 
-Tests run in QGIS's own Python. On Windows with QGIS LTR in `E:\Programs\QGIS-LTR`:
+Tests run in QGIS's own Python. On Windows, with the QGIS LTR folder in `ATTENIX_QGIS_ROOT` (for example
+`C:\Program Files\QGIS 3.44.15`):
 
 ```bat
-E:\Programs\QGIS-LTR\bin\python-qgis-ltr.bat -m pip install --target E:\attenix\temp\qgis-pytest-libs pytest
+"%ATTENIX_QGIS_ROOT%\bin\python-qgis-ltr.bat" -m pip install --target "%TEMP%\attenix-qgis-pytest" pytest
 scripts\test.cmd
 ```
 

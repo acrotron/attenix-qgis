@@ -6,3 +6,4 @@ dist/
 *.zip
 .venv/
 attenix/i18n/*.qm
+scripts/local.cmd

@@ -1,7 +1,6 @@
 # Attenix for QGIS: design of version 1
 
-Status: agreed scope (product owner, 4 December 2026: "yes, the right scope, start as proposed"). Tracking issue:
-acrotron/attenix-studio#191.
+Status: version 1, agreed on 4 December 2026.
 
 ## Purpose
 
@@ -31,7 +30,7 @@ and the same engine as Attenix Studio:
 
 Later (not version 1): hand-over buttons to and from Studio at the same map view (the plugin side of *Open in QGIS*),
 Processing algorithms wrapping the CLI's import and export commands, contributions per source at a clicked receiver, a
-difference map of two runs, and an import of QdB GeoPackages.
+difference map of two runs, and imports of GeoPackages made by other noise tools in QGIS.
 
 ## Deployment (tested 4 December 2026 with QGIS 3.44.15 LTR)
 
@@ -67,15 +66,15 @@ The plugin uses only documented commands and files. What version 1 needs:
 |---|---|---|
 | Locate the CLI | `attenix --version` on `PATH`, else Studio's install folder (registry, `InstallLocation`) | exists |
 | Calculate | `attenix calculate <study.gpkg> [--variant <name>]` writes a run into `<study>.runs/` | exists |
-| Progress | `--progress-format jsonl`: one JSON object per line on standard error (`{"type":"progress","stage":…,"done":n,"total":m}`, then `{"type":"run","id":…,"folder":…,"state":…}`) | attenix#444 |
-| Cancel | Ctrl+Break / SIGINT ends the run as on Ctrl+C (`InterruptHandler`); `--cancel-file <path>` as well | exists; Ctrl+Break from QGIS tested; cancel file attenix#444 |
+| Progress | `--progress-format jsonl`: one JSON object per line on standard error (`{"type":"progress","stage":…,"done":n,"total":m}`, then `{"type":"run","id":…,"folder":…,"state":…}`) | Attenix 2026.12.50.1 |
+| Cancel | Ctrl+Break / SIGINT ends the run as on Ctrl+C (`InterruptHandler`); `--cancel-file <path>` as well | exists; Ctrl+Break from QGIS tested; cancel file since Attenix 2026.12.50.1 |
 | Results | `<study>.runs/<run>/run.json` and `results.gpkg` (docs: formats/runs-folder.md, geopackage-schema-v1.md) | exists |
 | Contours | `attenix contours …` | exists |
-| Check | `attenix check-study <study.gpkg> [--variant <name>] --format json` (the rule set of Studio's *Check study*) | attenix#444 |
-| Styles | the `layer_styles` table of the study, written by the engine for every layer it knows; `attenix study styles <study.gpkg>` adds or refreshes them in an existing study | attenix#444 (Studio writes them on save: to do) |
-| Licence | `attenix licence show --format json` (attenix#443) | later; until then the plugin shows "free licence" |
+| Check | `attenix check-study <study.gpkg> [--variant <name>] --format json` (the rule set of Studio's *Check study*) | Attenix 2026.12.50.1 |
+| Styles | the `layer_styles` table of the study, written by the engine for every layer it knows; `attenix study styles <study.gpkg>` adds or refreshes them in an existing study | Attenix 2026.12.50.1 (Studio writes them on save: to do) |
+| Licence | `attenix licence show --format json` (a later engine version) | later; until then the plugin shows "free licence" |
 
-### Formats the plugin reads (as implemented in acrotron/attenix#444)
+### Formats the plugin reads (as implemented in Attenix 2026.12.50.1)
 
 **Progress** (`attenix calculate … --progress-format jsonl`; also `recalculate`): standard error carries one JSON
 object per line, flushed per line, in ASCII; lines that do not start with `{` are ordinary messages and are shown as
@@ -140,10 +139,14 @@ saved under another name is never touched.
 
 A GeoPackage must have one writer at a time. Rules:
 
-- The plugin warns before it writes (an edit session or a calculation) when Studio has the study open: Studio's lock
-  file of the study (to be documented with Studio's *Open in QGIS*).
-- Studio re-reads a study that another program changed when its window is activated (Studio's existing behaviour to
-  be confirmed; otherwise added with *Open in QGIS*).
+- **Studio's lock file:** while Attenix Studio has a study open, it holds `<study>.gpkg.studio.lock` next to it, a
+  hidden file kept open with read sharing only, holding JSON `{"format":"attenix-studio-lock/1","program","version",
+  "user","computer","processId","opened"}`. To test it, open the file for writing: a sharing violation means Studio
+  holds the study; a file that opens means it was left behind and counts for nothing.
+- The plugin warns before it writes (an edit session or a calculation) when Studio holds the study, naming the user and
+  computer from the lock file (to do).
+- Studio compares the study's state when its window is activated and offers *Read again* when another program changed
+  it.
 - Runs are written only by the engine, which takes the run lock (runs-folder.md, *Locks*).
 
 ## Technical notes
@@ -161,9 +164,8 @@ A GeoPackage must have one writer at a time. Rules:
   interrupt stops it at once; 15 s later the process is ended. All of it is in `attenix/process.py` (`request_stop`).
 - **Styles:** QGIS applies a layer's default style from `layer_styles` only when that table is registered in
   `gpkg_contents` (data type `attributes`), as QGIS registers it itself (tested 4 December 2026 with QGIS 3.44); the
-  engine registers it so (attenix#444). A table without that registration is read by the plugin itself as a fallback.
+  engine registers it so (since Attenix 2026.12.50.1). A table without that registration is read by the plugin itself as a fallback.
 - **Languages:** Dutch and English, following QGIS's locale, with Qt `.ts` translations.
 - **Tests:** pytest with `qgis.testing` headless (`python-qgis-ltr.bat` locally; the `qgis/qgis` container in CI), and
   a fake `attenix` (a small script) for the process tests; end-to-end tests with the real CLI where it is installed.
-- **Repository:** private until the first release, then public (product owner, 4 December 2026: "we can create a
-  separate repository for it that is open-source").
+- **Repository:** open source under GPL-2.0-or-later.
