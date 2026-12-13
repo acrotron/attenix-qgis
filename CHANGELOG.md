@@ -4,6 +4,11 @@ All user-visible changes of Attenix for QGIS.
 
 ## Unreleased
 
+## 2026.12.51.1 (14 December 2026)
+
+The first release, in the setup of Attenix Studio 2026.12.51.1b, which builds the plugin from commit `e20cc2b` and
+stamps it with the studio's version.
+
 ### Added
 
 - Version 1 of the plugin (design: docs/design.md): menu and toolbar *Attenix*; *Open study…* adds a study's layers

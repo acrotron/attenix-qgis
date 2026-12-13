@@ -9,7 +9,8 @@ Attenix Studio and uses the Attenix command-line tool that comes with it; the pl
 - Licence: GPL-2.0-or-later ([LICENSE](LICENSE)). The Attenix engine and command-line tool are separate programs under
   their own licence.
 
-Status: in development; not released yet.
+Status: version 1 ships with Attenix Studio 2026.12.51.1b (14 December 2026), which installs the plugin stamped with
+the studio's version (2026.12.51.1); QGIS lists it as experimental.
 
 ## Layout
 
